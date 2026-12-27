@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../playback/state/playback_provider.dart';
 import '../../search/screens/search_screen.dart';
 import '../../settings/state/settings_provider.dart';
 import '../state/library_provider.dart';
+import '../widgets/selectable_song_list.dart';
 import '../widgets/song_list_tile.dart';
+import '../widgets/sort_sheet.dart';
 import 'song_list_screen.dart';
 
 class LibraryHomeScreen extends StatelessWidget {
@@ -75,26 +76,38 @@ class _SongsTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Only the highlighted row depends on playback, so select just that id
-    // instead of rebuilding the whole list on every playback event.
-    final currentId =
-        context.select<PlaybackProvider, int?>((p) => p.currentSong?.id);
     final songs = library.songs;
-    if (songs.isEmpty) {
-      return const Center(child: Text('No music found on this device.'));
-    }
-    return ListView.builder(
-      padding: const EdgeInsets.only(bottom: 12),
-      itemCount: songs.length,
-      itemBuilder: (context, i) {
-        final song = songs[i];
-        return SongListTile(
-          song: song,
-          selected: currentId == song.id,
-          onTap: () => context.read<PlaybackProvider>().playSongs(songs,
-              startIndex: i, contextTitle: 'All songs'),
-        );
-      },
+    final scheme = Theme.of(context).colorScheme;
+    return SelectableSongList(
+      songs: songs,
+      contextTitle: 'All songs',
+      emptyState:
+          const Center(child: Text('No music found on this device.')),
+      header: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                '${songs.length} ${songs.length == 1 ? 'song' : 'songs'}',
+                style: TextStyle(
+                    fontSize: 13, color: scheme.onSurfaceVariant),
+              ),
+            ),
+            TextButton.icon(
+              onPressed: () => showSortSheet(context),
+              icon: Icon(
+                  library.sortAscending
+                      ? Icons.arrow_upward_rounded
+                      : Icons.arrow_downward_rounded,
+                  size: 16),
+              label: Text(library.sort.label,
+                  style: const TextStyle(
+                      fontSize: 13, fontWeight: FontWeight.w600)),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

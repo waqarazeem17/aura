@@ -6,6 +6,7 @@ import '../../favorites/state/favorites_provider.dart';
 import '../models/playlist.dart';
 import '../state/playlists_provider.dart';
 import 'playlist_detail_screen.dart';
+import 'smart_playlist_screen.dart';
 
 class PlaylistsScreen extends StatelessWidget {
   const PlaylistsScreen({super.key});
@@ -56,7 +57,23 @@ class PlaylistsScreen extends StatelessWidget {
         padding: const EdgeInsets.only(bottom: 96),
         children: [
           const _LikedSongsTile(),
+          const _SmartTile(
+              kind: SmartKind.recentlyAdded,
+              icon: Icons.fiber_new_rounded),
+          const _SmartTile(
+              kind: SmartKind.mostPlayed, icon: Icons.local_fire_department_rounded),
+          const _SmartTile(
+              kind: SmartKind.recentlyPlayed, icon: Icons.history_rounded),
           const Divider(indent: 16, endIndent: 16),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 16, 4),
+            child: Text('YOUR PLAYLISTS',
+                style: TextStyle(
+                    fontSize: 11,
+                    letterSpacing: 1.4,
+                    fontWeight: FontWeight.w700,
+                    color: Theme.of(context).colorScheme.primary)),
+          ),
           if (playlists.isEmpty)
             const Padding(
               padding: EdgeInsets.fromLTRB(16, 40, 16, 0),
@@ -84,6 +101,7 @@ class PlaylistsScreen extends StatelessWidget {
   }
 
   void _menu(BuildContext context, Playlist p) {
+    final provider = context.read<PlaylistsProvider>();
     showModalBottomSheet(
       context: context,
       builder: (ctx) => SafeArea(
@@ -91,17 +109,77 @@ class PlaylistsScreen extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
+              leading: const Icon(Icons.edit_outlined),
+              title: const Text('Rename playlist'),
+              onTap: () async {
+                Navigator.pop(ctx);
+                await _renameDialog(context, provider, p);
+              },
+            ),
+            ListTile(
               leading: const Icon(Icons.delete_outline),
               title: const Text('Delete playlist'),
-              onTap: () {
-                context.read<PlaylistsProvider>().delete(p.id);
+              onTap: () async {
                 Navigator.pop(ctx);
+                await _confirmDelete(context, provider, p);
               },
             ),
           ],
         ),
       ),
     );
+  }
+
+  Future<void> _renameDialog(
+      BuildContext context, PlaylistsProvider provider, Playlist p) async {
+    final controller = TextEditingController(text: p.name);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Rename playlist'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: 'Playlist name'),
+          onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+              child: const Text('Save')),
+        ],
+      ),
+    );
+    if (name != null && name.isNotEmpty) {
+      await provider.rename(p, name);
+    }
+  }
+
+  Future<void> _confirmDelete(
+      BuildContext context, PlaylistsProvider provider, Playlist p) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Delete "${p.name}"?'),
+        content: const Text(
+            'This removes the playlist. Your songs stay on your device.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(
+                backgroundColor: Theme.of(ctx).colorScheme.error),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) await provider.delete(p.id);
   }
 }
 
@@ -134,6 +212,36 @@ class _LikedSongsTile extends StatelessWidget {
       subtitle: Text(count == 1 ? '1 song' : '$count songs'),
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute(builder: (_) => const LikedSongsScreen()),
+      ),
+    );
+  }
+}
+
+/// Entry for an auto-generated list (recently added / most played / recent).
+class _SmartTile extends StatelessWidget {
+  const _SmartTile({required this.kind, required this.icon});
+  final SmartKind kind;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      leading: Container(
+        width: 48,
+        height: 48,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(8),
+          color: scheme.surfaceContainerHighest,
+        ),
+        child: Icon(icon, color: scheme.primary),
+      ),
+      title: Text(SmartPlaylistScreen.titleOf(kind),
+          style: const TextStyle(fontWeight: FontWeight.w700)),
+      subtitle: const Text('Auto playlist'),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => SmartPlaylistScreen(kind: kind)),
       ),
     );
   }

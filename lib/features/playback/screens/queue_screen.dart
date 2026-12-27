@@ -2,12 +2,56 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../library/widgets/song_list_tile.dart';
+import '../../playlists/state/playlists_provider.dart';
 import '../state/playback_provider.dart';
 
 /// The live play queue: what's playing now and what's up next. Reorder by
 /// dragging the handle, swipe or tap the ✕ to remove, tap a row to jump.
 class QueueScreen extends StatelessWidget {
   const QueueScreen({super.key});
+
+  Future<void> _saveAsPlaylist(
+      BuildContext context, PlaybackProvider playback) async {
+    final controller = TextEditingController(text: playback.contextTitle);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Save queue as playlist'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: 'Playlist name'),
+          onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+              child: const Text('Save')),
+        ],
+      ),
+    );
+    if (name == null || name.isEmpty || !context.mounted) return;
+
+    // De-duplicate ids: repeat-expanded queues would otherwise add a song twice.
+    final seen = <int>{};
+    final ids = [
+      for (final item in playback.queue)
+        if (seen.add(item.song.id)) item.song.id
+    ];
+    final playlists = context.read<PlaylistsProvider>();
+    final playlist = await playlists.create(name);
+    for (final id in ids) {
+      await playlists.addSong(playlist, id);
+    }
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Saved "$name" · ${ids.length} songs')),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -20,6 +64,14 @@ class QueueScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('Queue',
             style: TextStyle(fontWeight: FontWeight.w800, fontSize: 22)),
+        actions: [
+          if (queue.isNotEmpty)
+            IconButton(
+              icon: const Icon(Icons.playlist_add_rounded),
+              tooltip: 'Save as playlist',
+              onPressed: () => _saveAsPlaylist(context, playback),
+            ),
+        ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(28),
           child: Align(

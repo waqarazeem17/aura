@@ -118,19 +118,43 @@ class SongListTile extends StatelessWidget {
     required this.onTap,
     this.trailing,
     this.selected = false,
+    this.checked,
+    this.onLongPress,
   });
 
   final SongModel song;
   final VoidCallback onTap;
   final Widget? trailing;
+
+  /// True when this song is the one currently playing.
   final bool selected;
+
+  /// Non-null puts the row in multi-select mode, showing a checkbox.
+  final bool? checked;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final isChecked = checked ?? false;
     return ListTile(
       onTap: onTap,
-      leading: SongArtwork(id: song.id),
+      onLongPress: onLongPress,
+      selected: isChecked,
+      selectedTileColor: scheme.primary.withValues(alpha: 0.10),
+      leading: checked == null
+          ? SongArtwork(id: song.id)
+          : Stack(
+              alignment: Alignment.center,
+              children: [
+                Opacity(
+                    opacity: isChecked ? 0.45 : 1,
+                    child: SongArtwork(id: song.id)),
+                if (isChecked)
+                  Icon(Icons.check_circle_rounded,
+                      color: scheme.primary, size: 26),
+              ],
+            ),
       title: Text(
         song.title,
         maxLines: 1,

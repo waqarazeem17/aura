@@ -36,6 +36,12 @@ class StatsProvider extends ChangeNotifier {
   List<PlayEvent> _events = [];
   List<PlayEvent> get events => _events;
 
+  /// Re-read from storage (e.g. after a backup restore).
+  void reload() {
+    _load();
+    notifyListeners();
+  }
+
   void _load() {
     _events = HiveBoxes.playHistoryBox.values
         .map(PlayEvent.decode)

@@ -9,7 +9,13 @@ class SettingsProvider extends ChangeNotifier {
   SettingsProvider(this._repo) : _theme = _repo.loadTheme();
 
   final SettingsRepository _repo;
-  final ThemeSettings _theme;
+  ThemeSettings _theme;
+
+  /// Re-read theme from storage (e.g. after a backup restore).
+  void reload() {
+    _theme = _repo.loadTheme();
+    notifyListeners();
+  }
 
   bool get isDark => _theme.isDark;
   AccentColor get accent => AccentColor.fromIndex(_theme.accentIndex);

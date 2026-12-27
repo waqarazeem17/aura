@@ -1,8 +1,10 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 
+import '../../../core/media/notification_art.dart';
 import '../data/queue_builder.dart';
 import '../models/queue_item.dart';
 
@@ -43,6 +45,15 @@ class PlaybackProvider extends ChangeNotifier {
   AuraRepeatMode _repeatMode = AuraRepeatMode.off;
   String _contextTitle = '';
 
+  /// Id of the playlist the current queue was built from, if any — lets a
+  /// manual reorder in that playlist's screen update the live queue too.
+  String? _contextPlaylistId;
+  String? get contextPlaylistId => _contextPlaylistId;
+
+  /// Current theme accent — used to color the generated lock-screen art
+  /// fallback for songs with no embedded artwork. Set by the app root.
+  Color accentColor = const Color(0xFF1ED760);
+
   AudioPlayer get player => _player;
   List<QueueItem> get queue => _queue;
   bool get shuffle => _shuffle;
@@ -69,10 +80,12 @@ class PlaybackProvider extends ChangeNotifier {
     int startIndex = 0,
     Map<int, int>? repeatCounts,
     String contextTitle = '',
+    String? contextPlaylistId,
   }) async {
     _sourceSongs = songs;
     _repeatCounts = repeatCounts;
     _contextTitle = contextTitle;
+    _contextPlaylistId = contextPlaylistId;
     // Tapping a specific song shouldn't shuffle; explicit shuffle re-enables it.
     _shuffle = false;
 
@@ -92,29 +105,11 @@ class PlaybackProvider extends ChangeNotifier {
   }
 
   Future<void> _loadQueue({int initialIndex = 0}) async {
-    final sources = _queue.asMap().entries.map((e) {
-      final item = e.value;
-      final uri = item.song.uri != null
-          ? Uri.parse(item.song.uri!)
-          : Uri.file(item.song.data);
-      final albumId = item.song.albumId;
-      return AudioSource.uri(
-        uri,
-        tag: MediaItem(
-          // Unique per repeat instance so the media session treats them apart.
-          id: '${item.song.id}_${e.key}',
-          title: item.song.title,
-          artist: item.song.artist ?? 'Unknown artist',
-          album: item.song.album,
-          // Album art for the notification / lock screen. MediaStore exposes it
-          // at this content URI; audio_service loads it via the ContentResolver.
-          artUri: albumId != null
-              ? Uri.parse(
-                  'content://media/external/audio/albumart/$albumId')
-              : null,
-        ),
-      );
-    }).toList();
+    // Tag id is unique per repeat instance so the media session keeps them apart.
+    final sources = await Future.wait([
+      for (final e in _queue.asMap().entries)
+        _sourceFor(e.value, '${e.value.song.id}_${e.key}'),
+    ]);
 
     await _player.setAudioSources(
       sources,
@@ -138,6 +133,67 @@ class PlaybackProvider extends ChangeNotifier {
     if (isPlaying) await _player.play();
   }
 
+  /// Re-rolls the shuffle order: the currently playing song stays on top,
+  /// everything else gets a fresh random order. Reorders the live player in
+  /// place (via moveAudioSource) rather than reloading, so playback doesn't
+  /// restart or glitch.
+  Future<void> reshuffle() async {
+    if (!_shuffle) return;
+    final currentIdx = _player.currentIndex;
+    if (currentIdx == null || _queue.isEmpty) return;
+
+    final current = _queue[currentIdx];
+    final rest = List<QueueItem>.of(_queue)..removeAt(currentIdx);
+    rest.shuffle();
+    await _reorderQueueTo([current, ...rest], matchBy: identical);
+  }
+
+  /// Re-syncs the live queue after [playlistId]'s song order changed by a
+  /// manual drag — but only if that playlist is what's actually playing;
+  /// editing a playlist that isn't live is a no-op here. Skipped while
+  /// shuffled, since the live order is intentionally randomized then.
+  /// [newOrder]/[repeatCounts] must describe the same songs as before, just
+  /// reordered — this doesn't handle additions or removals.
+  Future<void> syncQueueOrder(
+    String playlistId,
+    List<SongModel> newOrder,
+    Map<int, int>? repeatCounts,
+  ) async {
+    if (_contextPlaylistId != playlistId || _shuffle) return;
+    _sourceSongs = newOrder;
+    _repeatCounts = repeatCounts;
+    final target = buildQueue(newOrder, repeatCounts: repeatCounts, shuffle: false);
+    // Matched by (song, occurrence) rather than identity — buildQueue makes
+    // fresh QueueItem instances, but repeat counts are unchanged here, so the
+    // same slots exist, just reordered.
+    await _reorderQueueTo(target,
+        matchBy: (a, b) => a.song.id == b.song.id && a.repeatIndex == b.repeatIndex);
+  }
+
+  /// Transforms the live queue into [target] order via a sequence of
+  /// moveAudioSource calls — no reload, so playback position stays intact.
+  /// [target] must be a reordering of the same slots as the current queue,
+  /// matched pairwise by [matchBy]. Any slots not present in [target] (e.g.
+  /// songs added on the fly) keep their relative order at the end.
+  Future<void> _reorderQueueTo(
+    List<QueueItem> target,
+    {required bool Function(QueueItem a, QueueItem b) matchBy}
+  ) async {
+    final working = List<QueueItem>.of(_queue);
+    for (var i = 0; i < target.length; i++) {
+      final from = working.indexWhere((q) => matchBy(q, target[i]), i);
+      if (from == -1) continue; // not a slot in the live queue
+      if (from != i) {
+        await _player.moveAudioSource(from, i);
+        final item = working.removeAt(from);
+        working.insert(i, item);
+      }
+    }
+    _queue = working;
+    _lastPlayedIndex = _player.currentIndex;
+    notifyListeners();
+  }
+
   Future<void> cycleRepeat() async {
     _repeatMode = AuraRepeatMode.values[(_repeatMode.index + 1) % 3];
     await _player.setLoopMode(switch (_repeatMode) {
@@ -151,6 +207,8 @@ class PlaybackProvider extends ChangeNotifier {
   Future<void> togglePlayPause() =>
       _player.playing ? _player.pause() : _player.play();
 
+  Future<void> pause() => _player.pause();
+
   Future<void> next() => _player.seekToNext();
   Future<void> previous() => _player.seekToPrevious();
   Future<void> seek(Duration position) => _player.seek(position);
@@ -158,6 +216,73 @@ class PlaybackProvider extends ChangeNotifier {
   Future<void> skipToQueueIndex(int index) async {
     await _player.seek(Duration.zero, index: index);
     await _player.play();
+  }
+
+  Future<AudioSource> _sourceFor(QueueItem item, String tagId) async {
+    final song = item.song;
+    final uri = song.uri != null ? Uri.parse(song.uri!) : Uri.file(song.data);
+    final artUri = await NotificationArt.resolve(song, accentColor);
+    return AudioSource.uri(
+      uri,
+      tag: MediaItem(
+        id: tagId,
+        title: song.title,
+        artist: song.artist ?? 'Unknown artist',
+        album: song.album,
+        artUri: artUri,
+      ),
+    );
+  }
+
+  /// Append songs to the end of the queue. Starts a new queue if idle.
+  Future<void> addToQueue(List<SongModel> songs) async {
+    if (songs.isEmpty) return;
+    if (_queue.isEmpty) {
+      await playSongs(songs, contextTitle: 'Queue');
+      return;
+    }
+    final items = [for (final s in songs) QueueItem(s)];
+    final sources = await Future.wait([
+      for (var i = 0; i < items.length; i++)
+        _sourceFor(items[i], '${items[i].song.id}_add${_queue.length + i}'),
+    ]);
+    _queue.addAll(items);
+    _sourceSongs.addAll(songs);
+    await _player.addAudioSources(sources);
+    notifyListeners();
+  }
+
+  /// Insert songs directly after whatever is playing.
+  Future<void> playNext(List<SongModel> songs) async {
+    if (songs.isEmpty) return;
+    if (_queue.isEmpty) {
+      await playSongs(songs, contextTitle: 'Queue');
+      return;
+    }
+    final at = (_player.currentIndex ?? -1) + 1;
+    final items = [for (final s in songs) QueueItem(s)];
+    final sources = await Future.wait([
+      for (var i = 0; i < items.length; i++)
+        _sourceFor(items[i],
+            '${items[i].song.id}_next${DateTime.now().microsecondsSinceEpoch}$i'),
+    ]);
+    _queue.insertAll(at, items);
+    await _player.insertAudioSources(at, sources);
+    _lastPlayedIndex = _player.currentIndex;
+    notifyListeners();
+  }
+
+  /// Drop any queued entries for these songs (used after their files are gone).
+  Future<void> dropSongs(Set<int> songIds) async {
+    for (var i = _queue.length - 1; i >= 0; i--) {
+      if (songIds.contains(_queue[i].song.id)) {
+        _queue.removeAt(i);
+        await _player.removeAudioSourceAt(i);
+      }
+    }
+    _sourceSongs.removeWhere((s) => songIds.contains(s.id));
+    _lastPlayedIndex = _player.currentIndex;
+    notifyListeners();
   }
 
   /// Move a queued item. [newIndex] is already adjusted for the removal

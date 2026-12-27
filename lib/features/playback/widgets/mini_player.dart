@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/navigation/root_navigator.dart';
 import '../../library/widgets/song_list_tile.dart';
 import '../../settings/state/settings_provider.dart';
 import '../screens/now_playing_screen.dart';
@@ -41,7 +42,10 @@ class MiniPlayer extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
-          onTap: () => Navigator.of(context).push(_slideUpRoute()),
+          // The mini-player lives outside the routed tree (see
+          // AppShellChrome), so Navigator.of(context) can't find the app's
+          // Navigator from here — push via the root key instead.
+          onTap: () => rootNavigatorKey.currentState?.push(_slideUpRoute()),
           child: Ink(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(14),

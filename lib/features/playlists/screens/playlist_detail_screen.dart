@@ -52,6 +52,7 @@ class PlaylistDetailScreen extends StatelessWidget {
                       resolved,
                       repeatCounts: playlist.repeatCounts,
                       contextTitle: playlist.name,
+                      contextPlaylistId: playlist.id,
                     );
               },
             ),
@@ -84,8 +85,27 @@ class PlaylistDetailScreen extends StatelessWidget {
                 Expanded(
                   child: ReorderableListView.builder(
                     itemCount: resolved.length,
-                    onReorder: (o, n) =>
-                        playlists.reorder(playlist, o, n),
+                    onReorder: (o, n) async {
+                      final playlistsProvider =
+                          context.read<PlaylistsProvider>();
+                      final library = context.read<LibraryProvider>();
+                      final playback = context.read<PlaybackProvider>();
+                      await playlistsProvider.reorder(playlist, o, n);
+                      // Keep the live queue in sync when this playlist is what
+                      // is currently playing — the song right below the one
+                      // playing becomes the next one up.
+                      final fresh = playlistsProvider.playlists.firstWhere(
+                        (p) => p.id == playlistId,
+                        orElse: () => playlist,
+                      );
+                      final order = <SongModel>[];
+                      for (final id in fresh.songIds) {
+                        final s = library.songById(id);
+                        if (s != null) order.add(s);
+                      }
+                      await playback.syncQueueOrder(
+                          playlistId, order, fresh.repeatCounts);
+                    },
                     itemBuilder: (context, i) {
                       final song = resolved[i];
                       final count = playlist.repeatOf(song.id);
@@ -111,6 +131,19 @@ class PlaylistDetailScreen extends StatelessWidget {
                               onPressed: () =>
                                   playlists.removeSong(playlist, song.id),
                             ),
+                            ReorderableDragStartListener(
+                              index: i,
+                              child: Tooltip(
+                                message: 'Drag to reorder',
+                                child: Padding(
+                                  padding: const EdgeInsets.all(8),
+                                  child: Icon(Icons.drag_handle_rounded,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant),
+                                ),
+                              ),
+                            ),
                           ],
                         ),
                         onTap: () {
@@ -119,6 +152,7 @@ class PlaylistDetailScreen extends StatelessWidget {
                                 startIndex: i,
                                 repeatCounts: playlist.repeatCounts,
                                 contextTitle: playlist.name,
+                                contextPlaylistId: playlist.id,
                               );
                         },
                       );
@@ -131,39 +165,172 @@ class PlaylistDetailScreen extends StatelessWidget {
   }
 }
 
-class _AddSongsScreen extends StatelessWidget {
+/// Search the library and multi-select songs to add, committing them all at
+/// once via the bottom "Add N songs" button — rather than adding on every tap.
+class _AddSongsScreen extends StatefulWidget {
   const _AddSongsScreen({required this.playlist});
   final Playlist playlist;
+
+  @override
+  State<_AddSongsScreen> createState() => _AddSongsScreenState();
+}
+
+class _AddSongsScreenState extends State<_AddSongsScreen> {
+  String _query = '';
+  final Set<int> _selected = {};
+
+  void _toggle(int id) => setState(() {
+        if (!_selected.remove(id)) _selected.add(id);
+      });
 
   @override
   Widget build(BuildContext context) {
     final library = context.watch<LibraryProvider>();
     final playlists = context.watch<PlaylistsProvider>();
-    final songs = library.songs;
+    final scheme = Theme.of(context).colorScheme;
+
+    final q = _query.trim().toLowerCase();
+    final songs = q.isEmpty
+        ? library.songs
+        : library.songs.where((s) {
+            return s.title.toLowerCase().contains(q) ||
+                (s.artist ?? '').toLowerCase().contains(q) ||
+                (s.album ?? '').toLowerCase().contains(q);
+          }).toList();
+
+    final selectable =
+        songs.where((s) => !widget.playlist.songIds.contains(s.id)).toList();
+    final allSelected = selectable.isNotEmpty &&
+        selectable.every((s) => _selected.contains(s.id));
 
     return Scaffold(
-      appBar: AppBar(title: Text('Add to ${playlist.name}')),
-      body: ListView.builder(
-        itemCount: songs.length,
-        itemBuilder: (context, i) {
-          final song = songs[i];
-          final added = playlist.songIds.contains(song.id);
-          return SongListTile(
-            song: song,
-            trailing: Icon(
-              added ? Icons.check_circle : Icons.add_circle_outline,
-              color: added ? Theme.of(context).colorScheme.primary : null,
+      appBar: AppBar(
+        title: Text('Add to ${widget.playlist.name}',
+            style:
+                const TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(58),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+            child: TextField(
+              onChanged: (v) => setState(() => _query = v),
+              decoration: InputDecoration(
+                hintText: 'Search songs, artists, albums',
+                prefixIcon: const Icon(Icons.search_rounded),
+                isDense: true,
+                filled: true,
+                fillColor: scheme.surfaceContainerHigh,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none,
+                ),
+                suffixIcon: q.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.clear_rounded, size: 20),
+                        onPressed: () => setState(() => _query = ''),
+                      ),
+              ),
             ),
-            onTap: () {
-              if (added) {
-                playlists.removeSong(playlist, song.id);
-              } else {
-                playlists.addSong(playlist, song.id);
-              }
-            },
-          );
-        },
+          ),
+        ),
       ),
+      body: songs.isEmpty
+          ? Center(
+              child: Text(
+                q.isEmpty ? 'No songs in your library.' : 'No matches.',
+                style: TextStyle(color: scheme.onSurfaceVariant),
+              ),
+            )
+          : Column(
+              children: [
+                if (selectable.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${selectable.length} available to add',
+                            style: TextStyle(
+                                fontSize: 13, color: scheme.onSurfaceVariant),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => setState(() {
+                            if (allSelected) {
+                              _selected.removeWhere(
+                                  (id) => selectable.any((s) => s.id == id));
+                            } else {
+                              _selected
+                                  .addAll(selectable.map((s) => s.id));
+                            }
+                          }),
+                          child: Text(
+                              allSelected ? 'Deselect all' : 'Select all'),
+                        ),
+                      ],
+                    ),
+                  ),
+                Expanded(
+                  child: ListView.builder(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    itemCount: songs.length,
+                    itemBuilder: (context, i) {
+                      final song = songs[i];
+                      final added = widget.playlist.songIds.contains(song.id);
+                      if (added) {
+                        return Opacity(
+                          opacity: 0.5,
+                          child: SongListTile(
+                            song: song,
+                            trailing: Icon(Icons.check_circle_rounded,
+                                color: scheme.primary),
+                            onTap: () {},
+                          ),
+                        );
+                      }
+                      return SongListTile(
+                        song: song,
+                        checked: _selected.contains(song.id),
+                        onTap: () => _toggle(song.id),
+                      );
+                    },
+                  ),
+                ),
+                if (_selected.isNotEmpty)
+                  SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: FilledButton(
+                          onPressed: () async {
+                            final count = _selected.length;
+                            for (final id in _selected) {
+                              await playlists.addSong(widget.playlist, id);
+                            }
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                    'Added $count ${count == 1 ? 'song' : 'songs'} to ${widget.playlist.name}'),
+                              ),
+                            );
+                            Navigator.of(context).pop();
+                          },
+                          child: Text(
+                            'Add ${_selected.length} ${_selected.length == 1 ? 'song' : 'songs'} to ${widget.playlist.name}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
     );
   }
 }

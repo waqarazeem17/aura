@@ -13,6 +13,9 @@ class PlaylistsProvider extends ChangeNotifier {
 
   List<Playlist> get playlists => _playlists;
 
+  /// Re-read from storage (e.g. after a backup restore).
+  void reload() => _refresh();
+
   void _refresh() {
     _playlists = _repo.all();
     notifyListeners();

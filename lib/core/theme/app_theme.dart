@@ -16,6 +16,36 @@ const _surfaceLight = Color(0xFFFFFFFF);
 Color onAccent(Color c) =>
     c.computeLuminance() > 0.5 ? Colors.black : Colors.white;
 
+/// A gentle fade + slide used for every push/pop in the app, replacing the
+/// platform default so navigating between screens feels consistent and soft
+/// rather than the stock Android zoom/zip transition.
+class _SmoothPageTransitionsBuilder extends PageTransitionsBuilder {
+  const _SmoothPageTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+    return FadeTransition(
+      opacity: curved,
+      child: SlideTransition(
+        position: Tween<Offset>(begin: const Offset(0.05, 0), end: Offset.zero)
+            .animate(curved),
+        child: child,
+      ),
+    );
+  }
+}
+
 ThemeData buildTheme({required bool isDark, required Color accent}) {
   final brightness = isDark ? Brightness.dark : Brightness.light;
   var scheme = ColorScheme.fromSeed(seedColor: accent, brightness: brightness);
@@ -98,6 +128,20 @@ ThemeData buildTheme({required bool isDark, required Color accent}) {
       color: scheme.onSurface.withValues(alpha: 0.06),
       space: 1,
       thickness: 1,
+    ),
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: _SmoothPageTransitionsBuilder(),
+        TargetPlatform.iOS: _SmoothPageTransitionsBuilder(),
+      },
+    ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: scheme.surfaceContainerHighest,
+      contentTextStyle: TextStyle(color: scheme.onSurface, fontSize: 14),
+      actionTextColor: scheme.primary,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      elevation: 4,
     ),
   );
 }

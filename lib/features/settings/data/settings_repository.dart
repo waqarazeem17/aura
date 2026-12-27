@@ -1,7 +1,20 @@
 import '../../../core/storage/hive_boxes.dart';
+import '../../library/models/song_sort.dart';
 import '../models/theme_settings.dart';
 
 class SettingsRepository {
+  SongSort get songSort => SongSort.fromIndex(
+      HiveBoxes.settingsBox.get(HiveBoxes.sortFieldKey, defaultValue: 0) as int);
+
+  bool get sortAscending =>
+      HiveBoxes.settingsBox.get(HiveBoxes.sortAscKey, defaultValue: true)
+          as bool;
+
+  Future<void> saveSort(SongSort sort, bool ascending) async {
+    await HiveBoxes.settingsBox.put(HiveBoxes.sortFieldKey, sort.index);
+    await HiveBoxes.settingsBox.put(HiveBoxes.sortAscKey, ascending);
+  }
+
   ThemeSettings loadTheme() {
     final stored = HiveBoxes.settingsBox.get(HiveBoxes.themeSettingsKey);
     if (stored is ThemeSettings) return stored;

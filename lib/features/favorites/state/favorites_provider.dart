@@ -11,6 +11,12 @@ class FavoritesProvider extends ChangeNotifier {
 
   late List<int> _ids;
 
+  /// Re-read from storage (e.g. after a backup restore).
+  void reload() {
+    _ids = HiveBoxes.favoritesBox.values.toList();
+    notifyListeners();
+  }
+
   /// Newest first — most recently liked at the top.
   List<int> get ids => _ids.reversed.toList();
   int get count => _ids.length;

@@ -9,9 +9,12 @@ class HiveBoxes {
   static const settings = 'settings';
   static const playHistory = 'playHistory';
   static const favorites = 'favorites';
+  static const recentSearches = 'recentSearches';
 
   static const themeSettingsKey = 'themeSettings';
   static const onboardingDoneKey = 'onboardingDone';
+  static const sortFieldKey = 'songSortField';
+  static const sortAscKey = 'songSortAscending';
 
   static Future<void> init() async {
     await Hive.initFlutter();
@@ -22,6 +25,7 @@ class HiveBoxes {
     await Hive.openBox(settings);
     await Hive.openBox<String>(playHistory);
     await Hive.openBox<int>(favorites);
+    await Hive.openBox<String>(recentSearches);
   }
 
   static Box<Playlist> get playlistBox => Hive.box<Playlist>(playlists);
@@ -29,4 +33,5 @@ class HiveBoxes {
   static Box get settingsBox => Hive.box(settings);
   static Box<String> get playHistoryBox => Hive.box<String>(playHistory);
   static Box<int> get favoritesBox => Hive.box<int>(favorites);
+  static Box<String> get recentSearchBox => Hive.box<String>(recentSearches);
 }

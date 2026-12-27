@@ -1,18 +1,58 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/navigation/chrome_visibility.dart';
 import '../../favorites/widgets/favorite_button.dart';
 import '../../library/widgets/song_list_tile.dart';
+import '../../lyrics/lyrics_screen.dart';
 import '../../settings/state/settings_provider.dart';
 import '../state/playback_provider.dart';
+import '../widgets/song_details_sheet.dart';
 import 'queue_screen.dart';
 
 /// Shared Hero tag — only one artwork animates between the mini-player and this
 /// screen at a time, so a constant tag is safe and simplest.
 const nowPlayingHeroTag = 'now-playing-art';
 
-class NowPlayingScreen extends StatelessWidget {
+class NowPlayingScreen extends StatefulWidget {
   const NowPlayingScreen({super.key});
+
+  @override
+  State<NowPlayingScreen> createState() => _NowPlayingScreenState();
+}
+
+class _NowPlayingScreenState extends State<NowPlayingScreen> {
+  // Captured while mounted — context.read throws in dispose() ("Looking up a
+  // deactivated widget's ancestor is unsafe"), despite that pattern being
+  // commonly assumed safe, so the instance must be grabbed before teardown.
+  ChromeVisibility? _chrome;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _chrome ??= context.read<ChromeVisibility>();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    // Deferred: notifying during another widget's build (the push
+    // transition) would trip Flutter's "setState during build" guard.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _chrome?.hide();
+    });
+  }
+
+  @override
+  void dispose() {
+    // Restores the persistent mini-player/nav bar once this full-screen
+    // player closes. Deferred a frame for the same reason as hide() above.
+    final chrome = _chrome;
+    if (chrome != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => chrome.show());
+    }
+    super.dispose();
+  }
 
   String _fmt(Duration d) {
     final m = d.inMinutes.remainder(60).toString();
@@ -54,12 +94,30 @@ class NowPlayingScreen extends StatelessWidget {
         ),
         centerTitle: true,
         actions: [
+          if (playback.shuffle)
+            IconButton(
+              icon: const Icon(Icons.swap_calls_rounded),
+              tooltip: 'Reshuffle',
+              onPressed: () => playback.reshuffle(),
+            ),
           IconButton(
             icon: const Icon(Icons.queue_music_rounded),
             tooltip: 'Queue',
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const QueueScreen()),
             ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.lyrics_outlined),
+            tooltip: 'Lyrics',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => LyricsScreen(song: song)),
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.info_outline_rounded),
+            tooltip: 'Song details',
+            onPressed: () => showSongDetails(context, song),
           ),
         ],
       ),
