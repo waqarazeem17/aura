@@ -4,11 +4,16 @@ class AuraNavItem {
   final IconData icon;
   final IconData selectedIcon;
   final String label;
-  const AuraNavItem(this.icon, this.selectedIcon, this.label);
+
+  /// Optional count shown as a small dot/badge (e.g. active downloads).
+  final int? badge;
+  const AuraNavItem(this.icon, this.selectedIcon, this.label, {this.badge});
 }
 
-/// Floating pill navigation bar: the active destination expands into an
-/// accent-tinted pill with its label; the rest stay as quiet icons.
+/// Floating pill navigation bar: every destination gets an equal slot with a
+/// compact always-visible label, and the active one sits in an accent-tinted
+/// pill. Keeping all labels visible makes five tabs readable without the
+/// selected pill ever overflowing a narrow phone.
 class AuraNavBar extends StatelessWidget {
   const AuraNavBar({
     super.key,
@@ -29,9 +34,9 @@ class AuraNavBar extends StatelessWidget {
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 6),
           decoration: BoxDecoration(
             color: isDark ? const Color(0xFF1C1C1C) : Colors.white,
             borderRadius: BorderRadius.circular(26),
@@ -46,13 +51,14 @@ class AuraNavBar extends StatelessWidget {
             ],
           ),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
               for (var i = 0; i < items.length; i++)
-                _NavPill(
-                  item: items[i],
-                  selected: i == currentIndex,
-                  onTap: () => onTap(i),
+                Expanded(
+                  child: _NavPill(
+                    item: items[i],
+                    selected: i == currentIndex,
+                    onTap: () => onTap(i),
+                  ),
                 ),
             ],
           ),
@@ -77,46 +83,102 @@ class _NavPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final color = selected ? scheme.primary : scheme.onSurfaceVariant;
+    final badge = item.badge ?? 0;
 
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 260),
-        curve: Curves.easeOutCubic,
-        padding: EdgeInsets.symmetric(
-            horizontal: selected ? 18 : 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: selected
-              ? scheme.primary.withValues(alpha: 0.16)
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(selected ? item.selectedIcon : item.icon,
-                color: color, size: 24),
-            AnimatedSize(
-              duration: const Duration(milliseconds: 260),
-              curve: Curves.easeOutCubic,
-              child: selected
-                  ? Padding(
-                      padding: const EdgeInsets.only(left: 8),
-                      child: Text(
-                        item.label,
-                        style: TextStyle(
-                          color: color,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13,
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: item.label,
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(18),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          splashColor: scheme.primary.withValues(alpha: 0.10),
+          highlightColor: scheme.primary.withValues(alpha: 0.06),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+            decoration: BoxDecoration(
+              color: selected
+                  ? scheme.primary.withValues(alpha: 0.14)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    AnimatedScale(
+                      scale: selected ? 1.06 : 1.0,
+                      duration: const Duration(milliseconds: 200),
+                      curve: Curves.easeOutCubic,
+                      child: Icon(
+                        selected ? item.selectedIcon : item.icon,
+                        color: color,
+                        size: 22,
+                      ),
+                    ),
+                    if (badge > 0)
+                      Positioned(
+                        right: -8,
+                        top: -5,
+                        child: Container(
+                          constraints:
+                              const BoxConstraints(minWidth: 15, minHeight: 15),
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: scheme.primary,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: isDarkSurface(context)
+                                  ? const Color(0xFF1C1C1C)
+                                  : Colors.white,
+                              width: 1.5,
+                            ),
+                          ),
+                          child: Text(
+                            badge > 9 ? '9+' : '$badge',
+                            style: TextStyle(
+                              fontSize: 8.5,
+                              height: 1.1,
+                              fontWeight: FontWeight.w800,
+                              color: scheme.onPrimary,
+                            ),
+                          ),
                         ),
                       ),
-                    )
-                  : const SizedBox.shrink(),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                AnimatedDefaultTextStyle(
+                  duration: const Duration(milliseconds: 200),
+                  style: TextStyle(
+                    fontSize: 10,
+                    height: 1.1,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: color,
+                  ),
+                  child: Text(
+                    item.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.fade,
+                    softWrap: false,
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
   }
+
+  static bool isDarkSurface(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark;
 }

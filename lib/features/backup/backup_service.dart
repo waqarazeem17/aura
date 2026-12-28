@@ -39,6 +39,17 @@ class BackupService {
             .get(HiveBoxes.sortAscKey, defaultValue: true),
         'isDark': _theme?.isDark,
         'accentIndex': _theme?.accentIndex,
+        'dlVideoQuality':
+            HiveBoxes.settingsBox.get('dlVideoQuality', defaultValue: 'best'),
+        'dlAudioQuality':
+            HiveBoxes.settingsBox.get('dlAudioQuality', defaultValue: 'original'),
+        'dlWifiOnly':
+            HiveBoxes.settingsBox.get('dlWifiOnly', defaultValue: false),
+        'dlAutoRetry':
+            HiveBoxes.settingsBox.get('dlAutoRetry', defaultValue: true),
+        'dlNotifyOnComplete': HiveBoxes.settingsBox
+            .get('dlNotifyOnComplete', defaultValue: true),
+        'dlConcurrent': HiveBoxes.settingsBox.get('dlConcurrent', defaultValue: 3),
       },
     };
   }
@@ -126,6 +137,29 @@ class BackupService {
             isDark: settings['isDark'] as bool? ?? true,
             accentIndex: settings['accentIndex'] as int? ?? 0,
           ),
+        );
+      }
+      for (final key in const [
+        'dlVideoQuality',
+        'dlAudioQuality',
+      ]) {
+        if (settings[key] is String) {
+          await HiveBoxes.settingsBox.put(key, settings[key]);
+        }
+      }
+      for (final key in const [
+        'dlWifiOnly',
+        'dlAutoRetry',
+        'dlNotifyOnComplete',
+      ]) {
+        if (settings[key] is bool) {
+          await HiveBoxes.settingsBox.put(key, settings[key]);
+        }
+      }
+      if (settings['dlConcurrent'] is int) {
+        await HiveBoxes.settingsBox.put(
+          'dlConcurrent',
+          (settings['dlConcurrent'] as int).clamp(1, 3),
         );
       }
     }

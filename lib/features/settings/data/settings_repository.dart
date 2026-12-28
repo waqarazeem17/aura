@@ -26,6 +26,50 @@ class SettingsRepository {
   Future<void> saveTheme(ThemeSettings settings) =>
       HiveBoxes.settingsBox.put(HiveBoxes.themeSettingsKey, settings);
 
+  // ----- FetchTube downloader preferences -----
+  static const _dlVideoQuality = 'dlVideoQuality';
+  static const _dlAudioQuality = 'dlAudioQuality';
+  static const _dlWifiOnly = 'dlWifiOnly';
+  static const _dlAutoRetry = 'dlAutoRetry';
+  static const _dlNotifyOnComplete = 'dlNotifyOnComplete';
+  static const _dlConcurrent = 'dlConcurrent';
+
+  String get downloadVideoQuality =>
+      HiveBoxes.settingsBox.get(_dlVideoQuality, defaultValue: 'best') as String;
+
+  Future<void> saveDownloadVideoQuality(String v) =>
+      HiveBoxes.settingsBox.put(_dlVideoQuality, v);
+
+  String get downloadAudioQuality => HiveBoxes.settingsBox
+      .get(_dlAudioQuality, defaultValue: 'original') as String;
+
+  Future<void> saveDownloadAudioQuality(String v) =>
+      HiveBoxes.settingsBox.put(_dlAudioQuality, v);
+
+  bool get downloadWifiOnly =>
+      HiveBoxes.settingsBox.get(_dlWifiOnly, defaultValue: false) as bool;
+
+  Future<void> saveDownloadWifiOnly(bool v) =>
+      HiveBoxes.settingsBox.put(_dlWifiOnly, v);
+
+  bool get downloadAutoRetry =>
+      HiveBoxes.settingsBox.get(_dlAutoRetry, defaultValue: true) as bool;
+
+  Future<void> saveDownloadAutoRetry(bool v) =>
+      HiveBoxes.settingsBox.put(_dlAutoRetry, v);
+
+  bool get downloadNotifyOnComplete =>
+      HiveBoxes.settingsBox.get(_dlNotifyOnComplete, defaultValue: true) as bool;
+
+  Future<void> saveDownloadNotifyOnComplete(bool v) =>
+      HiveBoxes.settingsBox.put(_dlNotifyOnComplete, v);
+
+  int get downloadConcurrency =>
+      HiveBoxes.settingsBox.get(_dlConcurrent, defaultValue: 3) as int;
+
+  Future<void> saveDownloadConcurrency(int v) =>
+      HiveBoxes.settingsBox.put(_dlConcurrent, v);
+
   bool get onboardingDone =>
       HiveBoxes.settingsBox.get(HiveBoxes.onboardingDoneKey, defaultValue: false)
           as bool;

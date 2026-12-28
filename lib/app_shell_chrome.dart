@@ -6,6 +6,7 @@ import 'core/navigation/chrome_visibility.dart';
 import 'core/navigation/nav_bar_collapse.dart';
 import 'core/navigation/root_navigator.dart';
 import 'core/navigation/shell_tab_controller.dart';
+import 'features/downloader/state/download_store.dart';
 import 'features/playback/state/playback_provider.dart';
 import 'features/playback/widgets/mini_player.dart';
 import 'features/shell/aura_nav_bar.dart';
@@ -25,6 +26,8 @@ class AppShellChrome extends StatelessWidget {
     final hasQueue =
         context.select<PlaybackProvider, bool>((p) => p.hasQueue);
     final tabIndex = context.watch<ShellTabController>().index;
+    final activeDownloads =
+        context.select<DownloadStore, int>((store) => store.activeCount);
     final collapsed = context.watch<NavBarCollapse>().collapsed;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -85,14 +88,20 @@ class AppShellChrome extends StatelessWidget {
                                   ?.popUntil((r) => r.isFirst);
                               context.read<ShellTabController>().setIndex(i);
                             },
-                            items: const [
-                              AuraNavItem(Icons.library_music_outlined,
+                            items: [
+                              const AuraNavItem(Icons.library_music_outlined,
                                   Icons.library_music, 'Library'),
-                              AuraNavItem(Icons.queue_music_outlined,
+                              const AuraNavItem(Icons.queue_music_outlined,
                                   Icons.queue_music, 'Playlists'),
-                              AuraNavItem(Icons.insights_outlined,
+                              AuraNavItem(
+                                Icons.download_for_offline_outlined,
+                                Icons.download_for_offline_rounded,
+                                'Fetch',
+                                badge: activeDownloads,
+                              ),
+                              const AuraNavItem(Icons.insights_outlined,
                                   Icons.insights_rounded, 'Insights'),
-                              AuraNavItem(Icons.settings_outlined,
+                              const AuraNavItem(Icons.settings_outlined,
                                   Icons.settings, 'Settings'),
                             ],
                           ),

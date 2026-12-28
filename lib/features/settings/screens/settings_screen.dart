@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../backup/backup_service.dart';
+import '../../downloader/data/ytdlp.dart';
+import '../../downloader/screens/downloader_settings_screen.dart';
 import '../../favorites/state/favorites_provider.dart';
 import '../../insights/state/stats_provider.dart';
 import '../../library/state/library_provider.dart';
@@ -83,6 +85,20 @@ class SettingsScreen extends StatelessWidget {
                     builder: (_) => const HiddenFoldersScreen(),
                   )),
                 ),
+                const _SectionLabel('Downloads'),
+                ListTile(
+                  leading: const Icon(Icons.download_for_offline_outlined),
+                  title: const Text('FetchTube downloads'),
+                  subtitle: Text(
+                    '${settings.downloadVideoQuality == 'best' ? 'Best' : '${settings.downloadVideoQuality}p'} video · '
+                    '${settings.downloadAudioQuality == 'mp3' ? 'MP3' : 'Original'} audio'
+                    '${settings.downloadWifiOnly ? ' · Wi-Fi only' : ''}',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const DownloaderSettingsScreen(),
+                  )),
+                ),
                 const _SectionLabel('Data'),
                 ListTile(
                   leading: const Icon(Icons.backup_outlined),
@@ -98,17 +114,7 @@ class SettingsScreen extends StatelessWidget {
                   onTap: () => _restore(context),
                 ),
                 const _SectionLabel('About'),
-                AboutListTile(
-                  icon: const Icon(Icons.info_outline),
-                  applicationName: 'Aura',
-                  applicationVersion: '1.0.0',
-                  applicationLegalese: 'Made by Waqar Azeem',
-                  aboutBoxChildren: const [
-                    SizedBox(height: 12),
-                    Text('A modern, offline music player.'),
-                  ],
-                  child: const Text('About Aura'),
-                ),
+                const _AboutTile(),
               ],
             ),
           ),
@@ -235,6 +241,38 @@ class _SectionLabel extends StatelessWidget {
           fontWeight: FontWeight.w700,
           color: scheme.primary,
         ),
+      ),
+    );
+  }
+}
+
+/// Reads the real app version once (the settings screen rebuilds as the sleep
+/// timer ticks; re-querying the platform channel each time would be wasteful).
+class _AboutTile extends StatefulWidget {
+  const _AboutTile();
+
+  @override
+  State<_AboutTile> createState() => _AboutTileState();
+}
+
+class _AboutTileState extends State<_AboutTile> {
+  late final Future<String> _version = appVersion();
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<String>(
+      future: _version,
+      builder: (context, snap) => AboutListTile(
+        icon: const Icon(Icons.info_outline),
+        applicationName: 'Aura',
+        applicationVersion:
+            (snap.data == null || snap.data!.isEmpty) ? '1.1.0' : snap.data!,
+        applicationLegalese: 'Made by Waqar Azeem',
+        aboutBoxChildren: const [
+          SizedBox(height: 12),
+          Text('A modern, offline music player with FetchTube built in.'),
+        ],
+        child: const Text('About Aura'),
       ),
     );
   }
