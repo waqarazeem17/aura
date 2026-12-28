@@ -106,10 +106,12 @@ class PlaybackProvider extends ChangeNotifier {
 
   Future<void> _loadQueue({int initialIndex = 0}) async {
     // Tag id is unique per repeat instance so the media session keeps them apart.
-    final sources = await Future.wait([
+    // Artwork resolution is synchronous (cached or placeholder), so building
+    // the source list no longer waits on MediaStore per song.
+    final sources = [
       for (final e in _queue.asMap().entries)
         _sourceFor(e.value, '${e.value.song.id}_${e.key}'),
-    ]);
+    ];
 
     await _player.setAudioSources(
       sources,
@@ -119,18 +121,48 @@ class PlaybackProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Flips shuffle by reordering the live player in place, so the current
+  /// song keeps playing from the same position instead of restarting.
   Future<void> toggleShuffle() async {
-    _shuffle = !_shuffle;
-    final keepId = currentSong?.id;
-    _queue = buildQueue(_sourceSongs,
-        repeatCounts: _repeatCounts, shuffle: _shuffle);
-    var idx = 0;
-    if (keepId != null) {
-      final found = _queue.indexWhere((q) => q.song.id == keepId);
-      if (found >= 0) idx = found;
+    if (_sourceSongs.isEmpty) {
+      _shuffle = !_shuffle;
+      notifyListeners();
+      return;
     }
-    await _loadQueue(initialIndex: idx);
-    if (isPlaying) await _player.play();
+    final current = currentItem;
+    final target = buildQueue(_sourceSongs,
+        repeatCounts: _repeatCounts, shuffle: !_shuffle);
+    _shuffle = !_shuffle;
+    if (_queue.isEmpty) {
+      _queue = target;
+      await _loadQueue();
+      return;
+    }
+    // Match slots by song + repeat occurrence; buildQueue never changes which
+    // (song, repeatIndex) pairs exist, only their order.
+    await _reorderQueueTo(
+      target,
+      matchBy: (a, b) =>
+          a.song.id == b.song.id &&
+          a.repeatIndex == b.repeatIndex &&
+          a.repeatTotal == b.repeatTotal,
+    );
+    // Keep the same logical song playing. _reorderQueueTo preserves the live
+    // index; if something drifted, re-seek to the matching slot.
+    if (current != null) {
+      final live = currentItem;
+      if (live == null ||
+          live.song.id != current.song.id ||
+          live.repeatIndex != current.repeatIndex) {
+        final idx = _queue.indexWhere((q) =>
+            q.song.id == current.song.id &&
+            q.repeatIndex == current.repeatIndex);
+        if (idx >= 0 && idx != _player.currentIndex) {
+          await _player.seek(Duration.zero, index: idx);
+        }
+      }
+    }
+    notifyListeners();
   }
 
   /// Re-rolls the shuffle order: the currently playing song stays on top,
@@ -218,10 +250,10 @@ class PlaybackProvider extends ChangeNotifier {
     await _player.play();
   }
 
-  Future<AudioSource> _sourceFor(QueueItem item, String tagId) async {
+  AudioSource _sourceFor(QueueItem item, String tagId) {
     final song = item.song;
     final uri = song.uri != null ? Uri.parse(song.uri!) : Uri.file(song.data);
-    final artUri = await NotificationArt.resolve(song, accentColor);
+    final artUri = NotificationArt.resolve(song, accentColor);
     return AudioSource.uri(
       uri,
       tag: MediaItem(
@@ -242,10 +274,10 @@ class PlaybackProvider extends ChangeNotifier {
       return;
     }
     final items = [for (final s in songs) QueueItem(s)];
-    final sources = await Future.wait([
+    final sources = [
       for (var i = 0; i < items.length; i++)
         _sourceFor(items[i], '${items[i].song.id}_add${_queue.length + i}'),
-    ]);
+    ];
     _queue.addAll(items);
     _sourceSongs.addAll(songs);
     await _player.addAudioSources(sources);
@@ -261,12 +293,23 @@ class PlaybackProvider extends ChangeNotifier {
     }
     final at = (_player.currentIndex ?? -1) + 1;
     final items = [for (final s in songs) QueueItem(s)];
-    final sources = await Future.wait([
+    final sources = [
       for (var i = 0; i < items.length; i++)
         _sourceFor(items[i],
             '${items[i].song.id}_next${DateTime.now().microsecondsSinceEpoch}$i'),
-    ]);
+    ];
     _queue.insertAll(at, items);
+    // Keep the source list in the same order so toggling shuffle later keeps
+    // these songs in the queue instead of silently dropping them.
+    final currentId = currentItem?.song.id;
+    final sourceAt = currentId == null
+        ? -1
+        : _sourceSongs.indexWhere((s) => s.id == currentId);
+    if (sourceAt >= 0) {
+      _sourceSongs.insertAll(sourceAt + 1, songs);
+    } else {
+      _sourceSongs.addAll(songs);
+    }
     await _player.insertAudioSources(at, sources);
     _lastPlayedIndex = _player.currentIndex;
     notifyListeners();
@@ -298,7 +341,10 @@ class PlaybackProvider extends ChangeNotifier {
 
   Future<void> removeFromQueue(int index) async {
     if (index < 0 || index >= _queue.length) return;
-    _queue.removeAt(index);
+    final removed = _queue.removeAt(index);
+    if (!_queue.any((q) => q.song.id == removed.song.id)) {
+      _sourceSongs.removeWhere((s) => s.id == removed.song.id);
+    }
     await _player.removeAudioSourceAt(index);
     _lastPlayedIndex = _player.currentIndex; // reindex isn't a new play
     notifyListeners();

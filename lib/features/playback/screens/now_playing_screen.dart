@@ -6,6 +6,7 @@ import '../../favorites/widgets/favorite_button.dart';
 import '../../library/widgets/song_list_tile.dart';
 import '../../lyrics/lyrics_screen.dart';
 import '../../settings/state/settings_provider.dart';
+import '../models/queue_item.dart';
 import '../state/playback_provider.dart';
 import '../widgets/song_details_sheet.dart';
 import 'queue_screen.dart';
@@ -146,47 +147,55 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
             child: _GlowOrb(color: accent),
           ),
           SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 28),
-              child: Column(
-                children: [
-                  const Spacer(flex: 2),
-                  _Artwork(id: song.id, accent: accent),
-                  const Spacer(flex: 2),
-                  Row(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                // Keep the cover from pushing the controls off short screens
+                // (split-screen, small phones, landscape).
+                final side = (constraints.maxWidth * 0.72)
+                    .clamp(0.0, constraints.maxHeight * 0.42);
+                return Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 28),
+                  child: Column(
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(song.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                    fontSize: 24,
-                                    fontWeight: FontWeight.bold,
-                                    letterSpacing: -0.5)),
-                            const SizedBox(height: 6),
-                            Text(song.artist ?? 'Unknown artist',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                    fontSize: 15,
-                                    color: scheme.onSurfaceVariant)),
-                          ],
-                        ),
+                      const Spacer(flex: 2),
+                      _Artwork(id: song.id, accent: accent, side: side),
+                      const Spacer(flex: 2),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(song.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                        fontSize: 24,
+                                        fontWeight: FontWeight.bold,
+                                        letterSpacing: -0.5)),
+                                const SizedBox(height: 6),
+                                Text(song.artist ?? 'Unknown artist',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                        fontSize: 15,
+                                        color: scheme.onSurfaceVariant)),
+                              ],
+                            ),
+                          ),
+                          if (item.isRepeated) _RepeatBadge(item: item),
+                          FavoriteButton(songId: song.id, size: 28),
+                        ],
                       ),
-                      if (item.isRepeated) _RepeatBadge(item: item),
-                      FavoriteButton(songId: song.id, size: 28),
+                      const SizedBox(height: 20),
+                      _SeekBar(fmt: _fmt),
+                      const SizedBox(height: 4),
+                      _Controls(playback: playback),
+                      const Spacer(flex: 1),
                     ],
                   ),
-                  const SizedBox(height: 20),
-                  _SeekBar(fmt: _fmt),
-                  const SizedBox(height: 4),
-                  _Controls(playback: playback),
-                  const Spacer(flex: 1),
-                ],
-              ),
+                );
+              },
             ),
           ),
         ],
@@ -220,13 +229,13 @@ class _GlowOrb extends StatelessWidget {
 }
 
 class _Artwork extends StatelessWidget {
-  const _Artwork({required this.id, required this.accent});
+  const _Artwork({required this.id, required this.accent, required this.side});
   final int id;
   final Color accent;
+  final double side;
 
   @override
   Widget build(BuildContext context) {
-    final side = MediaQuery.sizeOf(context).width * 0.72;
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
@@ -252,7 +261,7 @@ class _Artwork extends StatelessWidget {
 
 class _RepeatBadge extends StatelessWidget {
   const _RepeatBadge({required this.item});
-  final dynamic item;
+  final QueueItem item;
 
   @override
   Widget build(BuildContext context) {
@@ -282,9 +291,18 @@ class _RepeatBadge extends StatelessWidget {
   }
 }
 
-class _SeekBar extends StatelessWidget {
+class _SeekBar extends StatefulWidget {
   const _SeekBar({required this.fmt});
   final String Function(Duration) fmt;
+
+  @override
+  State<_SeekBar> createState() => _SeekBarState();
+}
+
+class _SeekBarState extends State<_SeekBar> {
+  // While dragging, the thumb follows the finger instead of seeking on every
+  // tick (which made the audio stutter). The real seek happens on release.
+  double? _scrubbing;
 
   @override
   Widget build(BuildContext context) {
@@ -294,9 +312,12 @@ class _SeekBar extends StatelessWidget {
       stream: playback.player.positionStream,
       builder: (context, snapshot) {
         final total = playback.player.duration ?? Duration.zero;
+        final maxMs = total.inMilliseconds.toDouble();
         var pos = snapshot.data ?? Duration.zero;
         if (pos > total) pos = total;
-        final maxMs = total.inMilliseconds.toDouble();
+        final current = _scrubbing ??
+            (maxMs <= 0 ? 0.0 : pos.inMilliseconds.toDouble().clamp(0, maxMs));
+        final shown = Duration(milliseconds: current.round());
         return Column(
           children: [
             SliderTheme(
@@ -306,11 +327,16 @@ class _SeekBar extends StatelessWidget {
               child: Slider(
                 min: 0,
                 max: maxMs <= 0 ? 1 : maxMs,
-                value: maxMs <= 0
-                    ? 0
-                    : pos.inMilliseconds.toDouble().clamp(0, maxMs),
-                onChanged: (v) =>
-                    playback.seek(Duration(milliseconds: v.round())),
+                value: maxMs <= 0 ? 0 : current.clamp(0, maxMs),
+                onChanged: maxMs <= 0
+                    ? null
+                    : (v) => setState(() => _scrubbing = v),
+                onChangeEnd: maxMs <= 0
+                    ? null
+                    : (v) {
+                        playback.seek(Duration(milliseconds: v.round()));
+                        setState(() => _scrubbing = null);
+                      },
               ),
             ),
             Padding(
@@ -318,10 +344,10 @@ class _SeekBar extends StatelessWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(fmt(pos),
+                  Text(widget.fmt(shown),
                       style: TextStyle(
                           fontSize: 12, color: scheme.onSurfaceVariant)),
-                  Text(fmt(total),
+                  Text(widget.fmt(total),
                       style: TextStyle(
                           fontSize: 12, color: scheme.onSurfaceVariant)),
                 ],
