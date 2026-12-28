@@ -93,7 +93,7 @@ class _MediaTab extends StatelessWidget {
       padding: const EdgeInsets.only(top: 6, bottom: 28),
       children: [
         if (active.isNotEmpty) ...[
-          const SectionLabel('In progress'),
+          const SectionLabel('Queue'),
           for (final d in active)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),

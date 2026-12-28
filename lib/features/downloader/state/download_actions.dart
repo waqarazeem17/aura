@@ -19,8 +19,7 @@ Future<void> playHistoryEntry(BuildContext context, HistoryEntry entry) async {
     final playback = context.read<PlaybackProvider>();
     final library = context.read<LibraryProvider>();
     final song = _songFor(entry, library);
-    await playback.playSongs([song],
-        contextTitle: entry.title.isEmpty ? 'FetchTube' : entry.title);
+    await playback.playSongs([song], contextTitle: 'FetchTube');
     return;
   }
   if (!context.mounted) return;

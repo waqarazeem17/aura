@@ -282,7 +282,7 @@ class _DownloadsRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final active = store.activeOf(audio: false) + store.activeOf(audio: true);
+    final active = store.all.where((d) => d.active).toList();
     final running = active.where((d) => d.status == 'running').toList();
     final progress = running.isEmpty
         ? null

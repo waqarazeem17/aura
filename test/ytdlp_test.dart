@@ -343,4 +343,33 @@ void main() {
     expect(formatDuration(info.duration), '');
     expect(info.video, isEmpty);
   });
+
+  test('direct file links without codec info stay downloadable', () {
+    // Generic extractor output for a direct .mp4 URL.
+    final info = MediaInfo.fromJson({
+      'title': 'sample-30s',
+      'formats': [
+        {
+          'format_id': 'mp4',
+          'ext': 'mp4',
+          'vcodec': null,
+          'acodec': null,
+          'height': null,
+        },
+      ],
+    });
+    expect(info.video, hasLength(1));
+    expect(info.video.first.label, 'Video · MP4');
+    expect(info.audio, isEmpty);
+
+    final audio = MediaInfo.fromJson({
+      'title': 'tone',
+      'formats': [
+        {'format_id': 'mp3', 'ext': 'mp3', 'vcodec': null, 'acodec': null},
+      ],
+    });
+    expect(audio.audio, hasLength(1));
+    expect(audio.audio.first.label, 'Audio · MP3');
+    expect(audio.video, isEmpty);
+  });
 }

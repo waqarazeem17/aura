@@ -36,6 +36,7 @@ class _DownloadSearchScreenState extends State<DownloadSearchScreen> {
   final _controller = TextEditingController();
   String _query = '';
   int _limit = _pageSize;
+  int _searchSeq = 0;
   bool _loading = false;
   bool _loadingMore = false;
   bool _hasMore = true;
@@ -87,17 +88,20 @@ class _DownloadSearchScreenState extends State<DownloadSearchScreen> {
   }
 
   Future<void> _runSearch(String query) async {
+    final seq = ++_searchSeq;
     setState(() {
       _query = query;
       _limit = _pageSize;
       _hasMore = true;
       _loading = true;
+      _loadingMore = false;
       _error = null;
       _items.clear();
     });
     try {
       final results = await search(query, limit: _pageSize);
-      if (!mounted) return;
+      // A newer search may have started while this one was in flight.
+      if (!mounted || seq != _searchSeq) return;
       setState(() {
         _items
           ..clear()
@@ -106,9 +110,11 @@ class _DownloadSearchScreenState extends State<DownloadSearchScreen> {
         _loading = false;
       });
     } on YtDlpException catch (e) {
-      if (mounted) setState(() => (_error = e.message, _loading = false));
+      if (mounted && seq == _searchSeq) {
+        setState(() => (_error = e.message, _loading = false));
+      }
     } catch (_) {
-      if (mounted) {
+      if (mounted && seq == _searchSeq) {
         setState(() =>
             (_error = 'Could not search right now. Try again.', _loading = false));
       }
@@ -116,11 +122,13 @@ class _DownloadSearchScreenState extends State<DownloadSearchScreen> {
   }
 
   Future<void> _loadMore() async {
+    final seq = _searchSeq;
+    final query = _query;
     setState(() => _loadingMore = true);
     final next = _limit + _pageSize;
     try {
-      final results = await search(_query, limit: next);
-      if (!mounted) return;
+      final results = await search(query, limit: next);
+      if (!mounted || seq != _searchSeq) return;
       setState(() {
         _limit = next;
         _hasMore = results.length >= next; // fewer than asked means we hit the end
@@ -132,7 +140,9 @@ class _DownloadSearchScreenState extends State<DownloadSearchScreen> {
         _loadingMore = false;
       });
     } catch (_) {
-      if (mounted) setState(() => (_loadingMore = false, _hasMore = false));
+      if (mounted && seq == _searchSeq) {
+        setState(() => (_loadingMore = false, _hasMore = false));
+      }
     }
   }
 
@@ -597,14 +607,20 @@ class _DetailsScreenState extends State<DetailsScreen> {
       if (!mounted) return;
       messenger.hideCurrentSnackBar();
       messenger.showSnackBar(SnackBar(
+        // Flutter treats action snackbars as persistent by default; this one is
+        // a short confirmation, so let it time out on its own.
+        persist: false,
         content: Text('Added to downloads · ${audio ? 'Audio' : 'Video'}'),
         action: SnackBarAction(
           label: 'View',
-          onPressed: () => navigator.push(
-            MaterialPageRoute(
-              builder: (_) => DownloadsLibraryScreen(initialAudio: audio),
-            ),
-          ),
+          onPressed: () {
+            messenger.hideCurrentSnackBar();
+            navigator.push(
+              MaterialPageRoute(
+                builder: (_) => DownloadsLibraryScreen(initialAudio: audio),
+              ),
+            );
+          },
         ),
       ));
     } on YtDlpException catch (e) {

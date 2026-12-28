@@ -124,8 +124,9 @@ class MainActivity : AudioServiceActivity() {
                         val id = call.argument<String>("id")!!
                         val action = if (call.method == "pause") DownloadService.ACTION_PAUSE
                         else DownloadService.ACTION_CANCEL
+                        // Cancel keeps the state entry so the service can emit the final
+                        // "canceled" event; Dart removes the row when it arrives.
                         val failure = DownloadService.send(this, action, mapOf("id" to id))
-                        if (call.method == "cancel") Downloads.remove(id)
                         // Do not swallow this: a rejected service start used to make Pause
                         // silently do nothing, leaving the UI stuck on "running".
                         if (failure == null) result.success(null)

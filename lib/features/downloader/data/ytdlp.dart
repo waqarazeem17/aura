@@ -169,6 +169,11 @@ Future<List<SearchResult>> search(String query, {int limit = 20}) async {
   return results;
 }
 
+/// Container extensions that are safe to assume when a site (usually a direct
+/// file URL through yt-dlp's generic extractor) reports no codec info at all.
+const _videoExts = {'mp4', 'webm', 'mkv', 'mov', 'm4v', '3gp', 'flv', 'avi', 'ts'};
+const _audioExts = {'mp3', 'm4a', 'aac', 'opus', 'ogg', 'oga', 'wav', 'flac', 'wma'};
+
 /// One downloadable stream as yt-dlp actually reports it. No invented qualities.
 class MediaFormat {
   final String id, ext;
@@ -183,12 +188,32 @@ class MediaFormat {
         height = (j['height'] as num?)?.round(),
         bitrate = ((j['abr'] ?? j['tbr']) as num?)?.round(),
         size = ((j['filesize'] ?? j['filesize_approx']) as num?)?.round(),
-        hasVideo = j['vcodec'] != 'none' && j['vcodec'] != null,
-        hasAudio = j['acodec'] != 'none' && j['acodec'] != null;
+        hasVideo = _hasVideo(j),
+        hasAudio = _hasAudio(j);
+
+  // Direct file links come back from the generic extractor with both codecs
+  // null; fall back to the container extension so those links stay downloadable.
+  static bool _hasVideo(Map<String, dynamic> j) {
+    final v = j['vcodec'];
+    if (v != null && v != 'none') return true;
+    if (v == null && j['acodec'] == null) {
+      return _videoExts.contains((j['ext'] as String?)?.toLowerCase());
+    }
+    return false;
+  }
+
+  static bool _hasAudio(Map<String, dynamic> j) {
+    final a = j['acodec'];
+    if (a != null && a != 'none') return true;
+    if (a == null && j['vcodec'] == null) {
+      return _audioExts.contains((j['ext'] as String?)?.toLowerCase());
+    }
+    return false;
+  }
 
   String get label => hasVideo
-      ? '${height != null ? "${height}p" : note ?? id} · ${ext.toUpperCase()}'
-      : '${bitrate != null ? "${bitrate}kbps" : note ?? id} · ${ext.toUpperCase()}';
+      ? '${height != null ? "${height}p" : note ?? 'Video'} · ${ext.toUpperCase()}'
+      : '${bitrate != null ? "${bitrate}kbps" : note ?? 'Audio'} · ${ext.toUpperCase()}';
 }
 
 class MediaInfo {
@@ -216,7 +241,7 @@ class MediaInfo {
         .cast<Map<String, dynamic>>()
         .map(MediaFormat.fromJson);
     final picked = video
-        ? all.where((f) => f.hasVideo && f.height != null)
+        ? all.where((f) => f.hasVideo)
         : all.where((f) => f.hasAudio && !f.hasVideo);
     // One row per resolution/bitrate - yt-dlp lists many codec variants of each.
     final seen = <int>{};
