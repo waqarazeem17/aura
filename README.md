@@ -106,11 +106,16 @@ No server, no account, no API keys, no telemetry. See
 
 ## Screenshots
 
-| Library | Now playing | FetchTube | Downloads |
+| Library | Now playing | FetchTube | Download options |
 |---|---|---|---|
-| _see `docs/screenshots/`_ | | | |
+| <img src="docs/screenshots/library.png" width="230" alt="Aura library with downloaded audio in it" /> | <img src="docs/screenshots/now-playing.png" width="230" alt="Now playing screen with artwork and accent glow" /> | <img src="docs/screenshots/fetchtube.png" width="230" alt="FetchTube tab with quick access and recent downloads" /> | <img src="docs/screenshots/download-options.png" width="230" alt="Audio-only link opened on the audio tab with original and MP3 options" /> |
 
-> Screenshots are captured from a release build on an Android emulator.
+| Downloads | Video player | Insights | |
+|---|---|---|---|
+| <img src="docs/screenshots/downloads.png" width="230" alt="Downloads library with saved music" /> | <img src="docs/screenshots/video-player.png" width="230" alt="Built-in player for downloaded videos" /> | <img src="docs/screenshots/insights.png" width="230" alt="Listening insights with weekly chart and most played" /> | |
+
+> Captured from a release build on an Android emulator. Downloaded audio
+> shows up in the regular library too (see *Flickermood* in the first shot).
 
 ## Install
 
