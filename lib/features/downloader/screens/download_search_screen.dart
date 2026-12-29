@@ -346,9 +346,13 @@ class DetailsScreen extends StatefulWidget {
 class _DetailsScreenState extends State<DetailsScreen> {
   late Future<MediaInfo> _future = mediaInfo(widget.url);
   bool _showAudio = false;
+  bool _autoTabApplied = false;
   bool _starting = false;
 
-  void _retry() => setState(() => _future = mediaInfo(widget.url));
+  void _retry() {
+    _autoTabApplied = false;
+    setState(() => _future = mediaInfo(widget.url));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -377,8 +381,18 @@ class _DetailsScreenState extends State<DetailsScreen> {
             );
           }
           final info = snap.data!;
+          // Audio-only links (SoundCloud, podcasts, ...) have nothing to show in
+          // the Video tab, so open on Audio and let quick download fetch audio.
+          if (!_autoTabApplied) {
+            _autoTabApplied = true;
+            _showAudio = info.video.isEmpty && info.audio.isNotEmpty;
+          }
           final settings = context.watch<SettingsProvider>();
           final pick = settings.pickDefaultVideo(info.video);
+          final quickAudio =
+              pick == null && info.audio.isNotEmpty ? info.audio.first : null;
+          final quick = pick ?? quickAudio;
+          final quickIsAudio = pick == null && quickAudio != null;
           final asMp3 = settings.downloadAudioQuality == 'mp3';
           final meta = [
             if ((info.uploader ?? '').isNotEmpty) info.uploader!,
@@ -403,20 +417,20 @@ class _DetailsScreenState extends State<DetailsScreen> {
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(14)),
                         ),
-                        onPressed: _starting || pick == null
+                        onPressed: _starting || quick == null
                             ? null
                             : () => _start(
                                   context,
                                   info,
-                                  pick,
-                                  false,
-                                  _qualityLabel(pick.label, false, false),
+                                  quick,
+                                  quickIsAudio,
+                                  _qualityLabel(quick.label, quickIsAudio, asMp3),
                                 ),
                         icon: const Icon(Icons.bolt_rounded),
                         label: Text(
-                          pick == null
-                              ? 'No video formats'
-                              : 'Quick download · ${pick.label.split(' · ').first}',
+                          quick == null
+                              ? 'No formats reported'
+                              : 'Quick download · ${quickIsAudio ? 'Audio' : pick!.label.split(' · ').first}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),

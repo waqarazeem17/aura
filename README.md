@@ -74,7 +74,11 @@ No server, no account, no API keys, no telemetry. See
 - **Real formats only** - the format sheet shows exactly what yt-dlp found
   for that video (resolution, codec, bitrate, size). Nothing is invented.
 - **Video or audio** - pick any listed quality; save audio in its original
-  codec (fastest, no quality loss) or transcode to MP3.
+  codec (fastest, no quality loss) or transcode to MP3. Audio-only links
+  (SoundCloud, podcasts, ...) open straight on the audio tab with quick
+  download.
+- **Direct links too** - pasting a direct media URL works even when the
+  source reports no codec details.
 - **Background queue** - downloads survive leaving the app; a notification
   shows live progress. Pause, resume, cancel, manual retry and automatic
   retry are all supported.
